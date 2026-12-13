@@ -12,6 +12,8 @@ pub enum Orig {
     Service { name: String, start: u32, delayed: bool },
     /// Active power plan GUID.
     PowerPlan { guid: String },
+    /// One setting inside a power plan (plugged-in value): plan, subgroup and setting GUIDs.
+    PowerValue { scheme: String, sub: String, setting: String, value: u32 },
     /// Power mode overlay GUID (laptops: Best power efficiency / Balanced / Best performance).
     PowerMode { guid: String },
     /// Display mode of one monitor.
@@ -73,6 +75,7 @@ impl Orig {
             Orig::Reg { hive, path, name, .. } => format!("reg|{hive}|{}|{}", path.to_lowercase(), name.to_lowercase()),
             Orig::Service { name, .. } => format!("svc|{}", name.to_lowercase()),
             Orig::PowerPlan { .. } => "powerplan".into(),
+            Orig::PowerValue { scheme, setting, .. } => format!("pv|{scheme}|{setting}"),
             Orig::PowerMode { .. } => "powermode".into(),
             Orig::Display { device, .. } => format!("display|{device}"),
             Orig::Nvidia { id, .. } => format!("nv|{id:08x}"),
@@ -88,6 +91,7 @@ impl Orig {
             },
             Orig::Service { name, start, delayed } => format!("SVC\t{}\t{}\t{}", esc(name), start, *delayed as u8),
             Orig::PowerPlan { guid } => format!("PLAN\t{guid}"),
+            Orig::PowerValue { scheme, sub, setting, value } => format!("PVAL\t{scheme}\t{sub}\t{setting}\t{value}"),
             Orig::PowerMode { guid } => format!("MODE\t{guid}"),
             Orig::Display { device, width, height, hz, bits } => format!("DISP\t{}\t{width}\t{height}\t{hz}\t{bits}", esc(device)),
             Orig::Nvidia { id, value } => format!("NV\t{id}\t{}", value.map_or("DEFAULT".to_string(), |v| v.to_string())),
@@ -105,6 +109,7 @@ impl Orig {
             },
             "SVC" => Orig::Service { name: unesc(f.get(1)?), start: f.get(2)?.parse().ok()?, delayed: *f.get(3)? == "1" },
             "PLAN" => Orig::PowerPlan { guid: f.get(1)?.to_string() },
+            "PVAL" => Orig::PowerValue { scheme: f.get(1)?.to_string(), sub: f.get(2)?.to_string(), setting: f.get(3)?.to_string(), value: f.get(4)?.parse().ok()? },
             "MODE" => Orig::PowerMode { guid: f.get(1)?.to_string() },
             "DISP" => Orig::Display { device: unesc(f.get(1)?), width: f.get(2)?.parse().ok()?, height: f.get(3)?.parse().ok()?, hz: f.get(4)?.parse().ok()?, bits: f.get(5)?.parse().ok()? },
             "NV" => Orig::Nvidia { id: f.get(1)?.parse().ok()?, value: if *f.get(2)? == "DEFAULT" { None } else { Some(f.get(2)?.parse().ok()?) } },

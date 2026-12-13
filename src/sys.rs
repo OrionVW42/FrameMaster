@@ -156,6 +156,8 @@ extern "system" {
     fn PowerReadFriendlyName(root: isize, scheme: *const Guid, sub: *const Guid, setting: *const Guid, buf: *mut u8, size: *mut u32) -> u32;
     fn PowerEnumerate(root: isize, scheme: *const Guid, sub: *const Guid, level: u32, index: u32, buf: *mut u8, size: *mut u32) -> u32;
     fn PowerGetEffectiveOverlayScheme(guid: *mut Guid) -> u32;
+    fn PowerReadACValueIndex(root: isize, scheme: *const Guid, sub: *const Guid, setting: *const Guid, value: *mut u32) -> u32;
+    fn PowerWriteACValueIndex(root: isize, scheme: *const Guid, sub: *const Guid, setting: *const Guid, value: u32) -> u32;
     fn PowerSetActiveOverlayScheme(guid: Guid) -> u32;
 }
 #[link(name = "kernel32", kind = "raw-dylib")]
@@ -238,6 +240,48 @@ pub fn add_ultimate_plan() -> Result<Guid, String> {
         Ok(g)
     }
 }
+pub const SUB_USB: &str = "2a737441-1930-4402-8d77-b2bebba308a3";
+pub const SET_USB_SUSPEND: &str = "48e6b7a6-50f5-4782-a5d4-53bb8f07e226";
+pub const SUB_PCIE: &str = "501a4d13-42af-4429-9fd1-a8218c268e20";
+pub const SET_PCIE_ASPM: &str = "ee12f906-d277-404b-b6da-e5fa1a576df5";
+pub const SUB_WIFI: &str = "19cbb8fa-5279-450e-9fac-8a3d5fedd0c1";
+pub const SET_WIFI_POWER: &str = "12bbebe6-58d6-4636-95bb-3217ef867c1a";
+
+/// The plugged-in value of one setting in the active power plan. None if this PC doesn't have that setting.
+pub fn power_value(sub: &str, setting: &str) -> Option<u32> {
+    let scheme = active_plan()?;
+    power_value_in(&scheme, sub, setting)
+}
+pub fn power_value_in(scheme: &Guid, sub: &str, setting: &str) -> Option<u32> {
+    let (s, t) = (Guid::parse(sub)?, Guid::parse(setting)?);
+    let mut v = 0u32;
+    if unsafe { PowerReadACValueIndex(0, scheme, &s, &t, &mut v) } == 0 {
+        Some(v)
+    } else {
+        None
+    }
+}
+/// Write a plugged-in power setting and re-apply the plan so it takes effect now.
+pub fn write_power_value(scheme: &Guid, sub: &str, setting: &str, value: u32) -> Result<(), String> {
+    let (s, t) = (Guid::parse(sub).ok_or("bad guid")?, Guid::parse(setting).ok_or("bad guid")?);
+    match unsafe { PowerWriteACValueIndex(0, scheme, &s, &t, value) } {
+        0 => {}
+        5 => return Err("needs administrator rights".into()),
+        e => return Err(format!("Windows refused the power setting (code {e})")),
+    }
+    if active_plan().as_ref() == Some(scheme) {
+        set_plan(scheme)?;
+    }
+    Ok(())
+}
+/// Change a plugged-in power setting in the active plan, remembering the original.
+pub fn set_power_value(j: &mut Journal, tweak: &str, sub: &str, setting: &str, value: u32) -> Result<(), String> {
+    let scheme = active_plan().ok_or("could not read the power plan")?;
+    let cur = power_value_in(&scheme, sub, setting).ok_or("this PC doesn't have this power setting")?;
+    j.remember(tweak, Orig::PowerValue { scheme: scheme.text(), sub: sub.into(), setting: setting.into(), value: cur })?;
+    write_power_value(&scheme, sub, setting, value)
+}
+
 pub fn power_mode() -> Option<Guid> {
     let mut g = Guid::default();
     if unsafe { PowerGetEffectiveOverlayScheme(&mut g) } == 0 {
@@ -367,6 +411,23 @@ pub fn set_mouse(m: [i32; 3]) -> Result<(), String> {
         Ok(())
     } else {
         Err("Windows refused the mouse setting".into())
+    }
+}
+/// Minimize / maximize window animations (ANIMATIONINFO.iMinAnimate): 1 on, 0 off.
+pub fn animations() -> Option<u32> {
+    let mut a = [8u32, 0];
+    if unsafe { SystemParametersInfoW(0x0048, 8, a.as_mut_ptr() as *mut c_void, 0) } != 0 {
+        Some(a[1])
+    } else {
+        None
+    }
+}
+pub fn set_animations(on: u32) -> Result<(), String> {
+    let mut a = [8u32, on];
+    if unsafe { SystemParametersInfoW(0x0049, 8, a.as_mut_ptr() as *mut c_void, SPIF_SAVE) } != 0 {
+        Ok(())
+    } else {
+        Err("Windows refused the animation setting".into())
     }
 }
 /// Sticky / Filter / Toggle keys flags (the shortcut pop-ups that interrupt games).

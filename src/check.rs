@@ -28,6 +28,7 @@ pub fn self_test(log_file: &str) -> bool {
             Orig::Service { name: "SysMain".into(), start: 2, delayed: true },
             Orig::PowerPlan { guid: sys::PLAN_BALANCED.into() },
             Orig::PowerMode { guid: sys::MODE_BALANCED.into() },
+            Orig::PowerValue { scheme: sys::PLAN_BALANCED.into(), sub: sys::SUB_PCIE.into(), setting: sys::SET_PCIE_ASPM.into(), value: 2 },
             Orig::Display { device: "\\\\.\\DISPLAY1".into(), width: 1920, height: 1080, hz: 60, bits: 32 },
             Orig::Nvidia { id: 0x1057EB71, value: Some(5) },
             Orig::Nvidia { id: 0x007BA09E, value: None },
@@ -136,7 +137,7 @@ pub fn report(file: &str) {
 /// Apply then immediately undo real changes that don't need administrator rights, checking each one
 /// switches on and that afterwards every original value is back exactly. Uses its own temporary journal.
 pub fn round_trip(log_file: &str) -> bool {
-    let ids = ["game_dvr_off", "windowed_opt", "vrr_opt", "games_fast_gpu", "power_mode_best", "transparency_off", "mouse_accel_off"];
+    let ids = ["game_dvr_off", "windowed_opt", "vrr_opt", "games_fast_gpu", "power_mode_best", "transparency_off", "mouse_accel_off", "animations_off", "usb_suspend_off", "wifi_max_perf", "pcie_aspm_off"];
     let ctx = Ctx::gather();
     let tmp = std::env::temp_dir().join(format!("framemaster-roundtrip-{}.txt", std::process::id()));
     let _ = std::fs::remove_file(&tmp);
@@ -177,6 +178,8 @@ pub fn round_trip(log_file: &str) -> bool {
             }
             Orig::PowerMode { guid } => sys::power_mode().map(|g| g.text()).as_deref() == Some(guid.as_str()),
             Orig::Spi { which, values } if which == "mouse" => sys::mouse().iter().map(|&v| v as u32).collect::<Vec<_>>() == *values,
+            Orig::Spi { which, values } if which == "anim" => sys::animations().map(|v| vec![v]).as_ref() == Some(values),
+            Orig::PowerValue { scheme, sub, setting, value } => Guid::parse(scheme).and_then(|g| sys::power_value_in(&g, sub, setting)) == Some(*value),
             _ => true,
         });
         let ok = applied.is_ok() && after == State::On && undone.is_ok() && back == before && exact;

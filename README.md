@@ -37,12 +37,16 @@ Works on any Windows 10 or 11 PC with nothing else installed. FrameMaster **upda
 - Hardware-accelerated GPU scheduling on, optimizations for windowed games on
 - Sticky Keys pop-up off, mouse acceleration off
 - Power mode: Best performance
+- USB devices never fall asleep while plugged in (no controller or mouse drop-outs after sitting idle)
+- Wi-Fi at full speed while plugged in (steadier ping)
 - Every screen at its highest refresh rate (your resolution is kept)
 - Games use the fast graphics chip (PCs with two graphics chips, like gaming laptops): Steam, Epic and Xbox app games are found automatically
 - NVIDIA: prefer maximum performance, low latency mode (through NVIDIA's own NVAPI driver settings)
 - Stop Windows uploading updates to other PCs
 
-**Optional** (each one says what it costs): variable refresh rate for all games, transparency off, high-performance power plan, power throttling off, NVIDIA unlimited shader cache, NVIDIA texture filtering for performance, Store apps in the background, telemetry service, SysMain, search indexing, network throttling.
+**Optional** (each one says what it costs): variable refresh rate for all games, transparency off, window animations off, high-performance power plan, PCI Express power saving off, Microsoft Edge not running when closed, power throttling off, NVIDIA unlimited shader cache, NVIDIA texture filtering for performance, Store apps in the background, telemetry service, SysMain, search indexing, network throttling.
+
+**Repairs** (health checks): makes sure the page file and SSD TRIM are on. Some old "tweak" tools switch these off, which causes crashes and slow loading. On a healthy PC they already say On.
 
 **Advanced** (asks again and shows the catch in red): memory integrity off. It can help on some PCs but lowers security, and some anti-cheat systems need it on.
 
@@ -52,6 +56,7 @@ Works on any Windows 10 or 11 PC with nothing else installed. FrameMaster **upda
 
 ![Windows](docs/screenshots/windows.png)
 ![Startup apps](docs/screenshots/startup.png)
+![Repairs](docs/screenshots/repair.png)
 
 ## What it never does
 

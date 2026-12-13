@@ -25,6 +25,7 @@ fn cat_info(c: Cat) -> (&'static str, &'static str, &'static str) {
         Cat::Power => ("Power", "\u{E945}", "How hard the processor is allowed to work. Best performance keeps it boosting instead of saving power."),
         Cat::Graphics => ("Graphics", "\u{E7F4}", "Refresh rate of every screen, which graphics chip games use, and NVIDIA driver settings for frame rate and latency."),
         Cat::Background => ("Background", "\u{E9F5}", "Things Windows does in the background while you play. Only changes with a real effect are listed, and the small ones say so."),
+        Cat::Repair => ("Repairs", "\u{E90F}", "Health checks for settings that hurt games, often left behind by other \"tweak\" tools. On a healthy PC everything here already says On."),
         Cat::Advanced => ("Advanced", "\u{E7BA}", "Changes with a real trade-off, such as lower security. They are never part of \"Apply recommended\": read the catch first."),
     }
 }

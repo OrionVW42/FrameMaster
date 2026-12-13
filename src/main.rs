@@ -44,6 +44,7 @@ fn page_from(name: &str) -> ui::Page {
         "power" => ui::Page::Cat(Power),
         "graphics" => ui::Page::Cat(Graphics),
         "background" => ui::Page::Cat(Background),
+        "repair" | "repairs" => ui::Page::Cat(Repair),
         "advanced" => ui::Page::Cat(Advanced),
         "startup" => ui::Page::Startup,
         "changes" => ui::Page::Changes,

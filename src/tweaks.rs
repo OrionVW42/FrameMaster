@@ -14,9 +14,11 @@ pub enum Cat {
     Power,
     Graphics,
     Background,
+    /// Health checks: settings that hurt games, often left behind by other "tweak" tools.
+    Repair,
     Advanced,
 }
-pub const CATS: [Cat; 5] = [Cat::Windows, Cat::Power, Cat::Graphics, Cat::Background, Cat::Advanced];
+pub const CATS: [Cat; 6] = [Cat::Windows, Cat::Power, Cat::Graphics, Cat::Background, Cat::Repair, Cat::Advanced];
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Level {
@@ -90,6 +92,30 @@ const MMPROFILE: &str = "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multim
 const HVCI: &str = "SYSTEM\\CurrentControlSet\\Control\\DeviceGuard\\Scenarios\\HypervisorEnforcedCodeIntegrity";
 const BGAPPS: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications";
 const SEARCH: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Search";
+const EDGE_POLICY: &str = "SOFTWARE\\Policies\\Microsoft\\Edge";
+const MEMMGMT: &str = "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management";
+const FILESYS: &str = "SYSTEM\\CurrentControlSet\\Control\\FileSystem";
+
+fn pv_detect(sub: &str, setting: &str, want: u32) -> State {
+    match sys::power_value(sub, setting) {
+        None => State::NotHere("this PC doesn't have this power setting".into()),
+        Some(v) => yes(v == want),
+    }
+}
+fn edge_installed() -> bool {
+    let pf86 = std::env::var("ProgramFiles(x86)").unwrap_or_else(|_| "C:\\Program Files (x86)".into());
+    let pf = std::env::var("ProgramW6432").unwrap_or_else(|_| "C:\\Program Files".into());
+    [pf86, pf].iter().any(|b| crate::win::file_exists(&format!("{b}\\Microsoft\\Edge\\Application\\msedge.exe")))
+}
+/// The page file list (REG_MULTI_SZ): empty means the page file was switched off.
+fn paging_files() -> Option<Vec<String>> {
+    let (t, b) = sys::read("HKLM", MEMMGMT, "PagingFiles")?;
+    if t != 7 {
+        return None;
+    }
+    let w: Vec<u16> = b.chunks(2).map(|c| u16::from_le_bytes([c[0], *c.get(1).unwrap_or(&0)])).collect();
+    Some(String::from_utf16_lossy(&w).split('\0').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect())
+}
 
 fn yes(b: bool) -> State {
     if b {
@@ -287,6 +313,27 @@ pub fn all() -> Vec<Tweak> {
             },
         },
         Tweak {
+            id: "animations_off",
+            cat: Cat::Windows,
+            title: "Window animations off",
+            what: "Turns off the zoom animation when windows open, minimize and maximize.",
+            gain: "Alt-Tab in and out of games and opening windows feel instant.",
+            cost: "Windows appear without the smooth zoom effect.",
+            level: Level::Optional,
+            admin: false,
+            restart: false,
+            detect: |_| match sys::animations() {
+                None => State::NotHere("couldn't read this setting".into()),
+                Some(v) => yes(v == 0),
+            },
+            apply: |_, j| {
+                let cur = sys::animations().ok_or("couldn't read this setting")?;
+                j.remember("animations_off", Orig::Spi { which: "anim".into(), values: vec![cur] })?;
+                sys::set_animations(0)?;
+                Ok("window animations are off".into())
+            },
+        },
+        Tweak {
             id: "transparency_off",
             cat: Cat::Windows,
             title: "Transparency effects off",
@@ -364,6 +411,54 @@ pub fn all() -> Vec<Tweak> {
             apply: |_, j| {
                 sys::set_dword(j, "power_throttling_off", "HKLM", THROTTLE, "PowerThrottlingOff", 1)?;
                 Ok("power throttling is off (after a restart)".into())
+            },
+        },
+        Tweak {
+            id: "usb_suspend_off",
+            cat: Cat::Power,
+            title: "USB devices never fall asleep (plugged in)",
+            what: "USB selective suspend lets Windows put idle USB devices to sleep. While plugged in, this keeps controllers, mice, headsets and wheels awake.",
+            gain: "Stops controllers and mice dropping out or lagging after sitting idle for a while.",
+            cost: "None while plugged in. The battery setting is not changed.",
+            level: Level::Recommended,
+            admin: false,
+            restart: false,
+            detect: |_| pv_detect(sys::SUB_USB, sys::SET_USB_SUSPEND, 0),
+            apply: |_, j| {
+                sys::set_power_value(j, "usb_suspend_off", sys::SUB_USB, sys::SET_USB_SUSPEND, 0)?;
+                Ok("USB devices stay awake while plugged in".into())
+            },
+        },
+        Tweak {
+            id: "wifi_max_perf",
+            cat: Cat::Power,
+            title: "Wi-Fi at full speed (plugged in)",
+            what: "Sets the wireless adapter's power saving to \"Maximum Performance\" while plugged in, so it never dozes between packets.",
+            gain: "Steadier ping and fewer lag spikes in online games on Wi-Fi.",
+            cost: "None while plugged in. The battery setting is not changed.",
+            level: Level::Recommended,
+            admin: false,
+            restart: false,
+            detect: |_| pv_detect(sys::SUB_WIFI, sys::SET_WIFI_POWER, 0),
+            apply: |_, j| {
+                sys::set_power_value(j, "wifi_max_perf", sys::SUB_WIFI, sys::SET_WIFI_POWER, 0)?;
+                Ok("Wi-Fi runs at full speed while plugged in".into())
+            },
+        },
+        Tweak {
+            id: "pcie_aspm_off",
+            cat: Cat::Power,
+            title: "PCI Express power saving off (plugged in)",
+            what: "Link State Power Management lets the graphics card and other PCI Express devices drop into low-power states. This switches it off while plugged in.",
+            gain: "Some PCs see fewer micro-stutters and latency spikes. Results differ between PCs.",
+            cost: "A little more power use while plugged in. The battery setting is not changed.",
+            level: Level::Optional,
+            admin: false,
+            restart: false,
+            detect: |_| pv_detect(sys::SUB_PCIE, sys::SET_PCIE_ASPM, 0),
+            apply: |_, j| {
+                sys::set_power_value(j, "pcie_aspm_off", sys::SUB_PCIE, sys::SET_PCIE_ASPM, 0)?;
+                Ok("PCI Express power saving is off while plugged in".into())
             },
         },
         // ----- Graphics -----
@@ -545,6 +640,28 @@ pub fn all() -> Vec<Tweak> {
             },
         },
         Tweak {
+            id: "edge_background_off",
+            cat: Cat::Background,
+            title: "Microsoft Edge doesn't run when closed",
+            what: "Switches off Edge's \"Startup boost\" and \"Continue running background apps\", which keep Edge processes running even when no Edge window is open (Microsoft's own browser policies).",
+            gain: "Frees the memory and processor time those hidden Edge processes use.",
+            cost: "Edge opens a moment slower, and its settings page says it is \"managed by your organization\" (that's how Windows marks these policies).",
+            level: Level::Optional,
+            admin: true,
+            restart: false,
+            detect: |_| {
+                if !edge_installed() {
+                    return State::NotHere("Microsoft Edge isn't installed".into());
+                }
+                yes(sys::dword("HKLM", EDGE_POLICY, "StartupBoostEnabled") == Some(0) && sys::dword("HKLM", EDGE_POLICY, "BackgroundModeEnabled") == Some(0))
+            },
+            apply: |_, j| {
+                sys::set_dword(j, "edge_background_off", "HKLM", EDGE_POLICY, "StartupBoostEnabled", 0)?;
+                sys::set_dword(j, "edge_background_off", "HKLM", EDGE_POLICY, "BackgroundModeEnabled", 0)?;
+                Ok("Edge no longer runs in the background".into())
+            },
+        },
+        Tweak {
             id: "diagtrack_off",
             cat: Cat::Background,
             title: "Telemetry service off",
@@ -609,6 +726,43 @@ pub fn all() -> Vec<Tweak> {
                 Ok("network throttling is off (after a restart)".into())
             },
         },
+        // ----- Repairs (health checks) -----
+        Tweak {
+            id: "pagefile_on",
+            cat: Cat::Repair,
+            title: "Page file is on",
+            what: "Some \"tweak\" guides tell people to switch off Windows' page file. Without it, games that need a lot of memory crash or refuse to start. This makes sure Windows manages it automatically.",
+            gain: "No out-of-memory crashes in big games, even when the RAM is full.",
+            cost: "Uses some disk space, which Windows sizes itself. Takes effect after a restart.",
+            level: Level::Recommended,
+            admin: true,
+            restart: true,
+            detect: |_| match paging_files() {
+                None => State::On, // Windows default: managed automatically
+                Some(v) => yes(!v.is_empty()),
+            },
+            apply: |_, j| {
+                let bytes: Vec<u8> = "?:\\pagefile.sys\0\0".encode_utf16().flat_map(|c| c.to_le_bytes()).collect();
+                sys::set(j, "pagefile_on", "HKLM", MEMMGMT, "PagingFiles", 7, &bytes)?;
+                Ok("the page file is managed by Windows again (after a restart)".into())
+            },
+        },
+        Tweak {
+            id: "trim_on",
+            cat: Cat::Repair,
+            title: "SSD TRIM is on",
+            what: "TRIM lets Windows tell an SSD which space is free, which keeps it fast. Some old tweak tools switch it off.",
+            gain: "Keeps game loading and installs fast as the SSD fills up.",
+            cost: "None. It is Windows' default.",
+            level: Level::Recommended,
+            admin: true,
+            restart: false,
+            detect: |_| yes(sys::dword("HKLM", FILESYS, "DisableDeleteNotification").unwrap_or(0) == 0),
+            apply: |_, j| {
+                sys::set_dword(j, "trim_on", "HKLM", FILESYS, "DisableDeleteNotification", 0)?;
+                Ok("SSD TRIM is on".into())
+            },
+        },
         // ----- Advanced -----
         Tweak {
             id: "memory_integrity_off",
@@ -646,6 +800,7 @@ pub fn undo(id: &str, j: &mut Journal) -> Result<String, String> {
             Orig::Reg { hive, path, name, value } => sys::restore_reg(hive, path, name, value),
             Orig::Service { name, start, delayed } => sys::change_service(name, *start, Some(*delayed), false),
             Orig::PowerPlan { guid } => Guid::parse(guid).ok_or_else(|| "bad plan".to_string()).and_then(|g| sys::set_plan(&g)),
+            Orig::PowerValue { scheme, sub, setting, value } => Guid::parse(scheme).ok_or_else(|| "bad plan".to_string()).and_then(|g| sys::write_power_value(&g, sub, setting, *value)),
             Orig::PowerMode { guid } => Guid::parse(guid).ok_or_else(|| "bad mode".to_string()).and_then(|g| sys::set_power_mode(&g)),
             Orig::Display { device, width, height, hz, bits } => display::set_mode(device, display::Mode { width: *width, height: *height, hz: *hz, bits: *bits }),
             Orig::Nvidia { id, value } => {
@@ -665,6 +820,7 @@ pub fn undo(id: &str, j: &mut Journal) -> Result<String, String> {
                 "sticky" => sys::set_access_flags(0x3A, values.first().copied().unwrap_or(0)),
                 "filter" => sys::set_access_flags(0x32, values.first().copied().unwrap_or(0)),
                 "toggle" => sys::set_access_flags(0x34, values.first().copied().unwrap_or(0)),
+                "anim" => sys::set_animations(values.first().copied().unwrap_or(1)),
                 _ => Err("unknown setting".into()),
             },
             Orig::Kv { hive, path, name, key, value, existed } => {
