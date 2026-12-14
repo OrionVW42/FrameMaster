@@ -2,9 +2,18 @@
 
 **A safe Windows gaming tune-up.** FrameMaster switches on the Windows, power and graphics settings that actually help games, explains each one (what it does, what you gain, and the catch), and can undo every change it makes.
 
-Made by the same people as [SpaceMaster](https://github.com/OrionVW42/SpaceMaster), the safe disk cleaner.
-
 ![Overview](docs/screenshots/overview.png)
+
+## The Master family
+
+All free and open source, all made the same careful way. **[MasterSuite](https://github.com/OrionVW42/MasterSuite)** has every tool in one app, a tab each.
+
+| App | What it does |
+|---|---|
+| [MasterSuite](https://github.com/OrionVW42/MasterSuite) | All of the tools below in one app, a tab each. Each tool only runs when you start it. |
+| [SpaceMaster](https://github.com/OrionVW42/SpaceMaster) | Safe disk space cleaner |
+| **FrameMaster** (this one) | Safe gaming tune-up |
+| [UpdateMaster](https://github.com/OrionVW42/UpdateMaster) | Keeps your whole PC up to date and healthy |
 
 ## Download
 
@@ -13,7 +22,7 @@ Get the latest version from **[Releases](https://github.com/OrionVW42/FrameMaste
 | File | What it is |
 |---|---|
 | `FrameMaster.exe` | **Standalone.** Double-click and go, nothing gets installed. |
-| `FrameMasterSetup.exe` | **Installer.** Installs for your Windows account only (no admin prompt), adds Start menu and Desktop shortcuts, and can be removed from Settings > Apps. Silent install: `FrameMasterSetup.exe /S` |
+| `FrameMasterSetup.exe` | **Installer.** Installs for your Windows account only (no admin prompt), adds Start menu and Desktop shortcuts, and can be removed from Settings > Apps. The installer opens the app only when you press Finish. Silent install: `FrameMasterSetup.exe /S` |
 
 Works on any Windows 10 or 11 PC with nothing else installed. FrameMaster **updates itself** from this repository's Releases (each download is checked against its published SHA-256 fingerprint).
 

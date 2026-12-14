@@ -1,17 +1,7 @@
 #![windows_subsystem = "windows"]
 //! FrameMaster: a safe Windows gaming tune-up. Every change is explained, recorded and can be undone.
-mod check;
-mod display;
-mod games;
-mod journal;
-mod nvidia;
-mod startup;
-mod sys;
-mod theme;
-mod tweaks;
-mod ui;
-mod update;
-mod win;
+#[allow(unused_imports)]
+use framemaster::*;
 
 use eframe::egui;
 use std::sync::Arc;

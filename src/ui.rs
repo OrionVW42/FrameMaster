@@ -72,6 +72,9 @@ pub struct App {
     frames: u32,
     up: Arc<Mutex<update::Status>>,
     auto_update: bool,
+    /// Running inside MasterSuite: the suite does updates and admin restarts.
+    embedded: bool,
+    ask: Option<SuiteAsk>,
 }
 
 enum A {
@@ -101,8 +104,15 @@ fn bgr(c: Color32) -> u32 {
 
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, shot: Option<ShotCfg>, updated: bool) -> App {
-        install_fonts(&cc.egui_ctx);
-        apply_style(&cc.egui_ctx);
+        Self::build(&cc.egui_ctx, shot, updated, false)
+    }
+    /// FrameMaster inside MasterSuite's tab: no self-update (the suite updates itself), admin restarts go through the suite.
+    pub fn new_embedded(ctx: &egui::Context) -> App {
+        Self::build(ctx, None, false, true)
+    }
+    fn build(ctx: &egui::Context, shot: Option<ShotCfg>, updated: bool, embedded: bool) -> App {
+        install_fonts(ctx);
+        apply_style(ctx);
         let (tx, rx) = mpsc::channel();
         let mut a = App {
             page: Page::Overview,
@@ -125,9 +135,11 @@ impl App {
             frames: 0,
             up: Arc::new(Mutex::new(update::Status::Idle)),
             auto_update: update::auto_update(),
+            embedded,
+            ask: None,
         };
         a.refresh();
-        if a.shot.is_none() && a.auto_update {
+        if a.shot.is_none() && a.auto_update && !a.embedded {
             a.check_update();
         }
         if updated {
@@ -323,7 +335,9 @@ impl App {
                     }
                 }
                 A::Admin => {
-                    if let Ok(exe) = std::env::current_exe() {
+                    if self.embedded {
+                        self.ask = Some(SuiteAsk::RestartAsAdmin);
+                    } else if let Ok(exe) = std::env::current_exe() {
                         if win::shell_open("runas", &exe.to_string_lossy(), "") {
                             std::process::exit(0);
                         }
@@ -1178,6 +1192,10 @@ fn settings_page(ui: &mut Ui, app: &App, acts: &mut Vec<A>) {
             card(ui, CARD, |ui| {
                 ui.set_width(ui.available_width());
                 ui.label(egui::RichText::new("Updates").font(fsb(16.0)).color(TEXT));
+                if app.embedded {
+                    ui.label(egui::RichText::new(format!("FrameMaster {} is part of MasterSuite, which keeps itself and all its tools up to date (MasterSuite > Settings).", update::VERSION)).font(f(13.5)).color(SUB));
+                    return;
+                }
                 ui.label(
                     egui::RichText::new(format!(
                         "You have FrameMaster {}. New versions come from github.com/{} once it is published there; they are checked against their published fingerprint (SHA-256) and install the next time you open FrameMaster.",
@@ -1231,4 +1249,42 @@ fn settings_page(ui: &mut Ui, app: &App, acts: &mut Vec<A>) {
             });
         });
     });
+}
+
+// ---------- inside MasterSuite ----------
+/// What an app inside MasterSuite asks the suite to do (the suite checks nothing else is busy first).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SuiteAsk {
+    RestartAsAdmin,
+}
+
+impl App {
+    /// Make this app's colours the active ones (when its tab is shown).
+    pub fn activate(&self, ctx: &egui::Context) {
+        apply_style(ctx);
+    }
+    /// Keep background work moving while another tab is shown.
+    pub fn background(&mut self, ctx: &egui::Context) {
+        self.poll(ctx);
+    }
+    /// What it's in the middle of, if anything (closing or restarting must wait).
+    pub fn busy_reason(&self) -> Option<String> {
+        if self.busy {
+            Some("applying changes".into())
+        } else if self.loading {
+            Some("checking your PC".into())
+        } else {
+            None
+        }
+    }
+    /// Why Windows needs a restart to finish the changes made this session.
+    pub fn restart_needed(&self) -> Option<String> {
+        if self.restart_for.is_empty() {
+            return None;
+        }
+        Some(self.restart_for.iter().map(|id| self.title_of(id)).collect::<Vec<_>>().join(", "))
+    }
+    pub fn take_ask(&mut self) -> Option<SuiteAsk> {
+        self.ask.take()
+    }
 }
